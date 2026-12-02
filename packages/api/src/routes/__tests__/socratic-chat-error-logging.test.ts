@@ -9,52 +9,21 @@ import { describe, it, expect, afterEach, beforeEach, spyOn } from "bun:test";
 import { Hono } from "hono";
 import { Database } from "bun:sqlite";
 import type { Env } from "../../env";
-import type { GeminiFunctionCallResponse } from "../../lib/gemini";
 import { ENROLLMENT_TABLES_SQL, seedCurriculumVersions, seedPrompts } from "./test-schema";
 
-/* ---- Gemini mock response builders ---- */
+/* ---- OpenAI mock response builders ---- */
 
-const SOCRATIC_PROBE_RESPONSE: GeminiFunctionCallResponse = {
-  candidates: [
-    {
-      content: {
-        parts: [
-          {
-            functionCall: {
-              name: "socratic_probe",
-              args: {
+const SOCRATIC_PROBE_RESPONSE = { output: [{ type: "function_call", name: "socratic_probe", arguments: JSON.stringify({
                 response: "What do you think about that?",
                 topic: "testing",
                 confidence_assessment: "medium",
-              },
-            },
-          },
-        ],
-      },
-    },
-  ],
-};
+              }) }] };
 
-const SESSION_COMPLETE_RESPONSE: GeminiFunctionCallResponse = {
-  candidates: [
-    {
-      content: {
-        parts: [
-          {
-            functionCall: {
-              name: "session_complete",
-              args: {
+const SESSION_COMPLETE_RESPONSE = { output: [{ type: "function_call", name: "session_complete", arguments: JSON.stringify({
                 summary: "Great session! We covered testing fundamentals.",
                 final_understanding: "solid",
                 concepts_covered: "unit testing, integration testing",
-              },
-            },
-          },
-        ],
-      },
-    },
-  ],
-};
+              }) }] };
 
 /* ---- Helpers ---- */
 
@@ -166,7 +135,7 @@ describe("fire-and-forget error logging", () => {
   it("logs error when updateSectionProgress fails (not silently swallowed)", async () => {
     originalFetch = globalThis.fetch;
 
-    // Mock Gemini to return a socratic_probe response
+    // Mock OpenAI to return a socratic_probe response
     globalThis.fetch = (() =>
       Promise.resolve(
         new Response(JSON.stringify(SOCRATIC_PROBE_RESPONSE), {
@@ -186,7 +155,7 @@ describe("fire-and-forget error logging", () => {
       // Inject env bindings and learnerId
       (c.env as Env) = {
         DB: failingDB as unknown as Env["DB"],
-        GEMINI_API_KEY: "test-key",
+        OPENAI_API_KEY: "test-key",
         GEMINI_MODEL: "gemini-flash-latest",
       } as Env;
       c.set("learnerId" as never, "test-learner-123" as never);
@@ -225,17 +194,13 @@ describe("fire-and-forget error logging", () => {
   it("logs error when session_complete post-processing fails (not silently swallowed)", async () => {
     originalFetch = globalThis.fetch;
 
-    // Gemini calls: first for main chat (session_complete), second for compress (returns summary)
+    // OpenAI calls: first for main chat (session_complete), second for compress (returns summary)
     let callCount = 0;
-    const COMPRESS_RESPONSE = {
-      candidates: [{
-        content: { parts: [{ text: "Summary of the learning session." }] },
-      }],
-    };
+    const COMPRESS_RESPONSE = { output: [{ type: "message", content: [{ type: "output_text", text: "Summary of the learning session." }] }] };
     globalThis.fetch = ((_url: string | URL | Request) => {
       callCount++;
       if (callCount === 1) {
-        // Main chat Gemini call
+        // Main chat OpenAI call
         return Promise.resolve(
           new Response(JSON.stringify(SESSION_COMPLETE_RESPONSE), {
             status: 200,
@@ -243,7 +208,7 @@ describe("fire-and-forget error logging", () => {
           })
         );
       }
-      // compressConversation Gemini call - returns a valid summary
+      // compressConversation OpenAI call - returns a valid summary
       return Promise.resolve(
         new Response(JSON.stringify(COMPRESS_RESPONSE), {
           status: 200,
@@ -265,7 +230,7 @@ describe("fire-and-forget error logging", () => {
     app.use("*", async (c, next) => {
       (c.env as Env) = {
         DB: progressOkButConvFailsDB as unknown as Env["DB"],
-        GEMINI_API_KEY: "test-key",
+        OPENAI_API_KEY: "test-key",
         GEMINI_MODEL: "gemini-flash-latest",
       } as Env;
       c.set("learnerId" as never, "test-learner-456" as never);

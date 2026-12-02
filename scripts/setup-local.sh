@@ -52,7 +52,7 @@ if [ ! -f "$API_DIR/.dev.vars" ]; then
 fi
 
 MISSING_VARS=0
-for var in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET JWT_SECRET; do
+for var in OPENAI_API_KEY GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET JWT_SECRET; do
   val=$(grep "^${var}=" "$API_DIR/.dev.vars" 2>/dev/null | cut -d'=' -f2-)
   if [ -z "$val" ]; then
     echo "ERROR: $var is empty in $API_DIR/.dev.vars"

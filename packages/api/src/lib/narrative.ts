@@ -1,11 +1,11 @@
+import { requestTutor } from "./openai";
 /**
  * Narrative generation for progress summaries.
  *
- * Builds a prompt and calls Gemini to produce a human-readable narrative
+ * Builds a prompt and calls OpenAI to produce a human-readable narrative
  * summarizing the learner's curriculum progress.
  */
 
-import { GEMINI_API_URL } from "./gemini";
 
 /* ---- Types ---- */
 
@@ -31,7 +31,7 @@ export interface SectionProgressData {
 /* ---- Prompt builder ---- */
 
 /**
- * Builds a Gemini prompt for narrative generation from progress data.
+ * Builds a OpenAI prompt for narrative generation from progress data.
  */
 export function buildNarrativePrompt(
   progressData: SectionProgressData[],
@@ -88,48 +88,16 @@ export function buildNarrativePrompt(
   return lines.join("\n");
 }
 
-/* ---- Gemini text generation (no function calling) ---- */
-
-interface GeminiTextResponse {
-  candidates?: Array<{
-    content?: {
-      parts?: Array<{
-        text?: string;
-      }>;
-    };
-  }>;
-}
-
-/**
- * Calls Gemini for plain text generation (no function calling / tools).
- * Returns the generated text or throws on failure.
- */
 export async function generateNarrative(
   apiKey: string,
   model: string,
   prompt: string
 ): Promise<string> {
-  const url = `${GEMINI_API_URL}/${model}:generateContent?key=${apiKey}`;
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.7, maxOutputTokens: 300 },
-    }),
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`Gemini ${response.status}: ${errorBody}`);
-  }
-
-  const data = (await response.json()) as GeminiTextResponse;
+  const data = await requestTutor(apiKey, model, { contents: [{ role: "user", parts: [{ text: prompt }] }], maxTokens: 300 });
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
   if (!text) {
-    throw new Error("No text in Gemini response");
+    throw new Error("No text in OpenAI response");
   }
 
   return text.trim();

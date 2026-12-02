@@ -88,7 +88,7 @@ function buildTestEnv() {
     GITHUB_CLIENT_ID: "test",
     GITHUB_CLIENT_SECRET: "test",
     WEB_APP_URL: "http://localhost:3000",
-    GEMINI_API_KEY: "test-key",
+    OPENAI_API_KEY: "test-key",
     GEMINI_MODEL: "gemini-2.0-flash",
     DB: db,
   };
@@ -167,19 +167,11 @@ beforeEach(() => {
 
   db = createD1Shim(sqliteDb);
 
-  // Mock fetch globally so Gemini calls don't go out
+  // Mock fetch globally so OpenAI calls don't go out
   const mockFetch = mock(() =>
     Promise.resolve(
       new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: "You are making great progress!" }],
-              },
-            },
-          ],
-        }),
+        JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: "You are making great progress!" }] }] }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       )
     )

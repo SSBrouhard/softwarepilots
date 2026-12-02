@@ -5,11 +5,11 @@ This repo contains two projects:
 1. **Marketing manifesto** (`src/`) - The static site at [softwarepilotry.com](https://softwarepilotry.com) explaining why software pilotry matters
 2. **Tutor platform** (`packages/`) - The Socratic learning app at [app.softwarepilotry.com](https://app.softwarepilotry.com) with four active tracks in this fork (Levels 0, 1, 10, and 20)
 
-Built on Cloudflare Workers, D1, Pages, and Gemini.
+Built on Cloudflare Workers, D1, Pages, OpenAI, and Gemini.
 
 ## How the Tutor Teaches
 
-The tutor uses a Socratic method powered by Gemini's function-calling. Rather than lecturing, it selects from a set of tools based on the learner's input:
+The tutor uses a Socratic method powered by OpenAI function calling. Rather than lecturing, it selects from a set of tools based on the learner's input:
 
 | Tool | When it fires | What the learner sees |
 |------|--------------|----------------------|
@@ -22,7 +22,7 @@ The tutor uses a Socratic method powered by Gemini's function-calling. Rather th
 | `session_pause` | Learner shows fatigue or asks for a break | Warm acknowledgment with option to resume later |
 | `session_complete` | All key claims demonstrated | Summary of what was covered, celebration card |
 
-Gemini chooses the tool; it can also call multiple tools per turn (e.g. `evaluate_response` + `track_concepts` to both respond and record progress).
+The tutor chooses the tool; it can also call multiple tools per turn (e.g. `evaluate_response` + `track_concepts` to both respond and record progress).
 
 ### Versioned Prompts
 
@@ -71,7 +71,8 @@ Each track has tailored modules, tutor guidance prompts, and simulation scenario
 - [Bun](https://bun.sh) (v1.2+) - the only package manager. Never use npm/yarn/pnpm.
 - [Wrangler](https://developers.cloudflare.com/workers/wrangler/) - installed automatically via bun
 - A GitHub OAuth App for authentication
-- A Gemini API key for the tutor
+- An OpenAI API key for the tutor (default model `gpt-6.2-sol`)
+- A Gemini API key for the exercise evaluator
 
 ## Quick Start
 
@@ -101,6 +102,8 @@ This starts:
 ### API (`packages/api/.dev.vars`)
 
 ```
+OPENAI_API_KEY=<your OpenAI project key>
+OPENAI_MODEL=gpt-6.2-sol
 GITHUB_CLIENT_ID=<from GitHub OAuth App>
 GITHUB_CLIENT_SECRET=<from GitHub OAuth App>
 JWT_SECRET=<random string, 32+ chars>
@@ -251,7 +254,7 @@ packages/api/
   src/routes/             API route handlers (socratic-chat, curriculum, auth, etc.)
   src/middleware/          Session validation (JWT cookie)
   src/db/migrations/      D1 schema migrations
-  src/lib/                Gemini client, curriculum store, prompt resolution
+  src/lib/                Model clients, curriculum store, prompt resolution
 
 packages/shared/
   src/curricula/          Curriculum content per track (level-0, new-grad, veteran, senior-leader)

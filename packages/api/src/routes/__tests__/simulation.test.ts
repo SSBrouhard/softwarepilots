@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Hono } from "hono";
 import type { SimulationScenario, SimulationSession, SimulationEvent, SimulationDebrief, TutorObservation } from "@softwarepilots/shared";
-import type { GeminiFunctionCallResponse } from "../../lib/gemini";
 
 /* ---- D1 shim over bun:sqlite ---- */
 
@@ -504,7 +503,7 @@ describe("POST /ask-agent", () => {
     const res = await app.request(
       "/ask-agent",
       jsonReq("/ask-agent", { session_id: session.id, message: "What should I do?" }),
-      { DB: d1, GEMINI_API_KEY: "fake-key" } as Record<string, unknown>,
+      { DB: d1, OPENAI_API_KEY: "fake-key" } as Record<string, unknown>,
     );
 
     expect(res.status).toBe(400);
@@ -517,7 +516,7 @@ describe("POST /ask-agent", () => {
     const res = await app.request(
       "/ask-agent",
       jsonReq("/ask-agent", { session_id: "nonexistent", message: "hello" }),
-      { DB: d1, GEMINI_API_KEY: "fake-key" } as Record<string, unknown>,
+      { DB: d1, OPENAI_API_KEY: "fake-key" } as Record<string, unknown>,
     );
     expect(res.status).toBe(404);
   });
@@ -566,7 +565,7 @@ describe("POST /debrief", () => {
     };
 
     expect(body.debrief).toBeDefined();
-    // Gemini call fails in test (no API key), so fallback debrief is returned
+    // OpenAI call fails in test (no API key), so fallback debrief is returned
     expect(body.debrief.accountability_assessment.overall).toContain("fallback");
     expect(body.session.status).toBe("completed");
     expect(body.session.completed_at).toBeTruthy();
@@ -1173,9 +1172,9 @@ describe("error edge cases", () => {
   });
 });
 
-/* ---- Integration: evaluateAction (tutor framework) with mock Gemini ---- */
+/* ---- Integration: evaluateAction (tutor framework) with mock OpenAI ---- */
 
-describe("evaluateAction integration with mock Gemini", () => {
+describe("evaluateAction integration with mock OpenAI", () => {
   // These tests exercise the tutor framework's evaluateAction function
   // directly with mock fetch responses, verifying tool call parsing.
 
@@ -1203,7 +1202,7 @@ describe("evaluateAction integration with mock Gemini", () => {
   };
 
   const mockEnvBase = {
-    GEMINI_API_KEY: "test-key",
+    OPENAI_API_KEY: "test-key",
     GEMINI_MODEL: "test-model",
     DB: mockPromptDB as unknown,
     EVALUATOR: {} as unknown,
@@ -1226,20 +1225,12 @@ describe("evaluateAction integration with mock Gemini", () => {
     },
   ];
 
-  function makeMockGeminiResponse(toolName: string, args: Record<string, string>): GeminiFunctionCallResponse {
-    return {
-      candidates: [
-        {
-          content: {
-            parts: [{ functionCall: { name: toolName, args } }],
-          },
-        },
-      ],
-    };
+  function makeMockOpenAIResponse(toolName: string, args: Record<string, string>) {
+    return { output: [{ type: "function_call", name: toolName, arguments: JSON.stringify(args) }] };
   }
 
   it("parses observe_silently tool call correctly", async () => {
-    const mockResponse = makeMockGeminiResponse("observe_silently", {
+    const mockResponse = makeMockOpenAIResponse("observe_silently", {
       reasoning: "Trainee is progressing well",
     });
 
@@ -1267,7 +1258,7 @@ describe("evaluateAction integration with mock Gemini", () => {
   });
 
   it("parses gentle_nudge tool call with visible content", async () => {
-    const mockResponse = makeMockGeminiResponse("gentle_nudge", {
+    const mockResponse = makeMockOpenAIResponse("gentle_nudge", {
       observation: "Trainee is stalling",
       hint: "Have you considered checking the logs?",
       confidence: "medium",
@@ -1300,7 +1291,7 @@ describe("evaluateAction integration with mock Gemini", () => {
   });
 
   it("parses direct_intervention tool call", async () => {
-    const mockResponse = makeMockGeminiResponse("direct_intervention", {
+    const mockResponse = makeMockOpenAIResponse("direct_intervention", {
       observation: "Trainee is going in the wrong direction",
       guidance: "You should check the error logs first",
       severity: "moderate",
@@ -1331,7 +1322,7 @@ describe("evaluateAction integration with mock Gemini", () => {
   });
 
   it("parses highlight_good_judgment tool call", async () => {
-    const mockResponse = makeMockGeminiResponse("highlight_good_judgment", {
+    const mockResponse = makeMockOpenAIResponse("highlight_good_judgment", {
       decision: "Checked metrics first",
       why_it_matters: "Good engineers always verify with data before acting",
     });
@@ -1362,7 +1353,7 @@ describe("evaluateAction integration with mock Gemini", () => {
   });
 
   it("parses accountability_moment tool call", async () => {
-    const mockResponse = makeMockGeminiResponse("accountability_moment", {
+    const mockResponse = makeMockOpenAIResponse("accountability_moment", {
       decision_context: "About to restart the service",
       probe_question: "What evidence supports restarting rather than investigating further?",
       dimension: "diagnosis",
@@ -1392,7 +1383,7 @@ describe("evaluateAction integration with mock Gemini", () => {
     }
   });
 
-  it("returns observe_silently on Gemini HTTP error (graceful degradation)", async () => {
+  it("returns observe_silently on OpenAI HTTP error (graceful degradation)", async () => {
     const originalFetch = globalThis.fetch;
     (globalThis as any).fetch = async () =>
       new Response("Internal Server Error", { status: 500 });
@@ -1436,16 +1427,8 @@ describe("evaluateAction integration with mock Gemini", () => {
     }
   });
 
-  it("returns observe_silently when Gemini returns no function call", async () => {
-    const mockResponse = {
-      candidates: [
-        {
-          content: {
-            parts: [{ text: "I cannot determine the right tool to use." }],
-          },
-        },
-      ],
-    };
+  it("returns observe_silently when OpenAI returns no function call", async () => {
+    const mockResponse = { output: [{ type: "message", content: [{ type: "output_text", text: "I cannot determine the right tool to use." }] }] };
 
     const originalFetch = globalThis.fetch;
     (globalThis as any).fetch = async () =>

@@ -14,7 +14,6 @@ import { Hono } from "hono";
 import { sign } from "hono/jwt";
 import { Database } from "bun:sqlite";
 import type { Env } from "../../env";
-import type { GeminiFunctionCallResponse } from "../../lib/gemini";
 import { ENROLLMENT_TABLES_SQL, seedCurriculumVersions, seedPrompts } from "./test-schema";
 
 /* ---- D1Database shim using bun:sqlite ---- */
@@ -74,82 +73,29 @@ function createD1Shim(sqliteDb: InstanceType<typeof Database>): D1Database {
   } as unknown as D1Database;
 }
 
-/* ---- Gemini mock responses ---- */
+/* ---- OpenAI mock responses ---- */
 
-const SOCRATIC_PROBE_RESPONSE: GeminiFunctionCallResponse = {
-  candidates: [
-    {
-      content: {
-        parts: [
-          {
-            functionCall: {
-              name: "socratic_probe",
-              args: {
+const SOCRATIC_PROBE_RESPONSE = { output: [{ type: "function_call", name: "socratic_probe", arguments: JSON.stringify({
                 response: "What do you think about that?",
                 topic: "testing",
                 confidence_assessment: "medium",
-              },
-            },
-          },
-        ],
-      },
-    },
-  ],
-};
+              }) }] };
 
-const EVALUATE_RESPONSE_WITH_UNDERSTANDING: GeminiFunctionCallResponse = {
-  candidates: [
-    {
-      content: {
-        parts: [
-          {
-            functionCall: {
-              name: "evaluate_response",
-              args: {
+const EVALUATE_RESPONSE_WITH_UNDERSTANDING = { output: [{ type: "function_call", name: "evaluate_response", arguments: JSON.stringify({
                 assessment: "Good thinking.",
                 follow_up: "Can you elaborate?",
                 understanding_level: "developing",
                 topic: "testing",
-              },
-            },
-          },
-        ],
-      },
-    },
-  ],
-};
+              }) }] };
 
-const SESSION_COMPLETE_RESPONSE: GeminiFunctionCallResponse = {
-  candidates: [
-    {
-      content: {
-        parts: [
-          {
-            functionCall: {
-              name: "session_complete",
-              args: {
+const SESSION_COMPLETE_RESPONSE = { output: [{ type: "function_call", name: "session_complete", arguments: JSON.stringify({
                 summary: "Great session - you covered all key concepts.",
                 final_understanding: "solid",
                 concepts_covered: "testing,debugging",
-              },
-            },
-          },
-        ],
-      },
-    },
-  ],
-};
+              }) }] };
 
-/** Narrative endpoint also calls Gemini; this is a plain text response for that. */
-const NARRATIVE_GEMINI_RESPONSE = {
-  candidates: [
-    {
-      content: {
-        parts: [{ text: "You are making good progress overall." }],
-      },
-    },
-  ],
-};
+/** Narrative endpoint also calls OpenAI; this is a plain text response for that. */
+const NARRATIVE_GEMINI_RESPONSE = { output: [{ type: "message", content: [{ type: "output_text", text: "You are making good progress overall." }] }] };
 
 /* ---- Constants ---- */
 
@@ -180,7 +126,7 @@ async function buildApp(db: D1Database) {
   app.use("*", async (c, next) => {
     (c.env as Env) = {
       DB: db as unknown as Env["DB"],
-      GEMINI_API_KEY: "test-key",
+      OPENAI_API_KEY: "test-key",
       GEMINI_MODEL: "gemini-flash-latest",
       JWT_SECRET,
       ENVIRONMENT: "test",
@@ -317,7 +263,7 @@ describe("Progress API integration tests", () => {
     return app.request(path, { ...init, headers });
   }
 
-  function mockGeminiFetch(response: GeminiFunctionCallResponse | object) {
+  function mockOpenAIFetch(response: object) {
     globalThis.fetch = (() =>
       Promise.resolve(
         new Response(JSON.stringify(response), {
@@ -361,7 +307,7 @@ describe("Progress API integration tests", () => {
 
   describe("POST /api/socratic -> progress side effects", () => {
     it("1. First message creates in_progress row", async () => {
-      mockGeminiFetch(SOCRATIC_PROBE_RESPONSE);
+      mockOpenAIFetch(SOCRATIC_PROBE_RESPONSE);
 
       const res = await socraticPost();
       expect(res.status).toBe(200);
@@ -379,13 +325,13 @@ describe("Progress API integration tests", () => {
 
     it("2. Multiple messages accumulate understanding_json entries", async () => {
       // First message: probe (confidence_assessment = medium)
-      mockGeminiFetch(SOCRATIC_PROBE_RESPONSE);
+      mockOpenAIFetch(SOCRATIC_PROBE_RESPONSE);
       const res1 = await socraticPost();
       expect(res1.status).toBe(200);
       await flushFireAndForget();
 
       // Second message: evaluate_response (understanding_level = developing)
-      mockGeminiFetch(EVALUATE_RESPONSE_WITH_UNDERSTANDING);
+      mockOpenAIFetch(EVALUATE_RESPONSE_WITH_UNDERSTANDING);
       const res2 = await socraticPost({
         message: "I think it means...",
         conversation: [
@@ -427,7 +373,7 @@ describe("Progress API integration tests", () => {
         .run(TEST_LEARNER_ID, TEST_PROFILE, TEST_SECTION_ID, claimsJson);
 
       // Trigger session_complete via the Socratic endpoint
-      mockGeminiFetch(SESSION_COMPLETE_RESPONSE);
+      mockOpenAIFetch(SESSION_COMPLETE_RESPONSE);
       const res2 = await socraticPost({
         message: "I understand it all now",
         conversation: [
@@ -453,7 +399,7 @@ describe("Progress API integration tests", () => {
     });
 
     it("4. Progress is written synchronously before response", async () => {
-      mockGeminiFetch(SOCRATIC_PROBE_RESPONSE);
+      mockOpenAIFetch(SOCRATIC_PROBE_RESPONSE);
 
       const req = new Request("http://localhost/api/socratic", {
         method: "POST",
@@ -498,7 +444,7 @@ describe("Progress API integration tests", () => {
 
     it("6. Returns progress after a socratic interaction", async () => {
       // Create progress via the socratic endpoint
-      mockGeminiFetch(SOCRATIC_PROBE_RESPONSE);
+      mockOpenAIFetch(SOCRATIC_PROBE_RESPONSE);
       const postRes = await socraticPost();
       expect(postRes.status).toBe(200);
       await flushFireAndForget();
@@ -579,8 +525,8 @@ describe("Progress API integration tests", () => {
         )
         .run(TEST_LEARNER_ID, TEST_PROFILE, "1.2");
 
-      // Mock Gemini for the narrative generation call
-      mockGeminiFetch(NARRATIVE_GEMINI_RESPONSE);
+      // Mock OpenAI for the narrative generation call
+      mockOpenAIFetch(NARRATIVE_GEMINI_RESPONSE);
 
       const res = await authedRequest(
         `/api/curriculum/${TEST_PROFILE}/progress/summary`
@@ -645,39 +591,19 @@ describe("Progress API integration tests", () => {
    * ================================================================ */
 
   describe("POST /api/socratic -> claim_progress in response", () => {
-    /** Build a Gemini mock that returns claim_assessment alongside a probe */
-    const CLAIM_ASSESSMENT_PROBE_RESPONSE: GeminiFunctionCallResponse = {
-      candidates: [
-        {
-          content: {
-            parts: [
-              {
-                functionCall: {
-                  name: "socratic_probe",
-                  args: {
+    /** Build a OpenAI mock that returns claim_assessment alongside a probe */
+    const CLAIM_ASSESSMENT_PROBE_RESPONSE = { output: [{ type: "function_call", name: "socratic_probe", arguments: JSON.stringify({
                     response: "Tell me more about that.",
                     topic: "testing",
                     confidence_assessment: "medium",
-                  },
-                },
-              },
-              {
-                functionCall: {
-                  name: "claim_assessment",
-                  args: {
+                  }) },
+{ type: "function_call", name: "claim_assessment", arguments: JSON.stringify({
                     claims_demonstrated: JSON.stringify(["C1.1.1"]),
                     claim_levels: JSON.stringify(["developing"]),
-                  },
-                },
-              },
-            ],
-          },
-        },
-      ],
-    };
+                  }) }] };
 
     it("13. Response includes claim_progress after claim_assessment tool response", async () => {
-      mockGeminiFetch(CLAIM_ASSESSMENT_PROBE_RESPONSE);
+      mockOpenAIFetch(CLAIM_ASSESSMENT_PROBE_RESPONSE);
 
       const res = await socraticPost();
       expect(res.status).toBe(200);
@@ -713,38 +639,18 @@ describe("Progress API integration tests", () => {
         )
         .run(TEST_LEARNER_ID, TEST_PROFILE, TEST_SECTION_ID, claimsJson);
 
-      // Gemini returns claim_assessment for the 4th claim
-      const COMPLETE_CLAIM_RESPONSE: GeminiFunctionCallResponse = {
-        candidates: [
-          {
-            content: {
-              parts: [
-                {
-                  functionCall: {
-                    name: "socratic_probe",
-                    args: {
+      // OpenAI returns claim_assessment for the 4th claim
+      const COMPLETE_CLAIM_RESPONSE = { output: [{ type: "function_call", name: "socratic_probe", arguments: JSON.stringify({
                       response: "Excellent understanding!",
                       topic: "testing",
                       confidence_assessment: "high",
-                    },
-                  },
-                },
-                {
-                  functionCall: {
-                    name: "claim_assessment",
-                    args: {
+                    }) },
+{ type: "function_call", name: "claim_assessment", arguments: JSON.stringify({
                       claims_demonstrated: JSON.stringify(["C1.1.4"]),
                       claim_levels: JSON.stringify(["solid"]),
-                    },
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      };
+                    }) }] };
 
-      mockGeminiFetch(COMPLETE_CLAIM_RESPONSE);
+      mockOpenAIFetch(COMPLETE_CLAIM_RESPONSE);
 
       const res = await socraticPost({
         message: "I understand it all",
@@ -771,7 +677,7 @@ describe("Progress API integration tests", () => {
 
     it("15. section_completed is false when below threshold", async () => {
       // Only 1 claim demonstrated - well below 70% threshold
-      mockGeminiFetch(CLAIM_ASSESSMENT_PROBE_RESPONSE);
+      mockOpenAIFetch(CLAIM_ASSESSMENT_PROBE_RESPONSE);
 
       const res = await socraticPost();
       expect(res.status).toBe(200);
@@ -789,7 +695,7 @@ describe("Progress API integration tests", () => {
       // where no learning_map is defined (claims_json is empty).
       // First, check the Socratic response shape: when the learning map resolves
       // to null, claim_progress should be null.
-      mockGeminiFetch(SOCRATIC_PROBE_RESPONSE);
+      mockOpenAIFetch(SOCRATIC_PROBE_RESPONSE);
 
       const res = await socraticPost();
       expect(res.status).toBe(200);

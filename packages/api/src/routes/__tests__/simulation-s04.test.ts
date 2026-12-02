@@ -261,9 +261,9 @@ async function requestDebrief(
   return res.json() as Promise<DebriefResponse>;
 }
 
-/* ---- Mock Gemini for debrief calls ---- */
+/* ---- Mock OpenAI for debrief calls ---- */
 
-function mockGeminiDebrief(content: Partial<SimulationDebrief>) {
+function mockOpenAIDebrief(content: Partial<SimulationDebrief>) {
   const full: SimulationDebrief = {
     good_judgment_moments: content.good_judgment_moments ?? [],
     missed_signals: content.missed_signals ?? [],
@@ -283,17 +283,9 @@ function mockGeminiDebrief(content: Partial<SimulationDebrief>) {
   const originalFetch = globalThis.fetch;
   (globalThis as any).fetch = async (input: string | URL | Request) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    if (url.includes("generativelanguage.googleapis.com")) {
+    if (url.includes("api.openai.com")) {
       return new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: JSON.stringify(full) }],
-              },
-            },
-          ],
-        }),
+        JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(full) }] }] }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
@@ -305,30 +297,15 @@ function mockGeminiDebrief(content: Partial<SimulationDebrief>) {
   };
 }
 
-/* ---- Mock Gemini for tutor observation calls ---- */
+/* ---- Mock OpenAI for tutor observation calls ---- */
 
-function mockGeminiTutor(toolName: string, args: Record<string, string>) {
+function mockOpenAITutor(toolName: string, args: Record<string, string>) {
   const originalFetch = globalThis.fetch;
   (globalThis as any).fetch = async (input: string | URL | Request) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    if (url.includes("generativelanguage.googleapis.com")) {
+    if (url.includes("api.openai.com")) {
       return new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    functionCall: {
-                      name: toolName,
-                      args,
-                    },
-                  },
-                ],
-              },
-            },
-          ],
-        }),
+        JSON.stringify({ output: [{ type: "function_call", name: toolName, arguments: JSON.stringify(args) }] }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
@@ -501,8 +478,8 @@ describe("S0.4 golden path", () => {
     await takeAction(app, start.session.id, "check-deployments");
     await takeAction(app, start.session.id, "rollback-deployment");
 
-    // Mock Gemini to return a debrief praising diagnostic observation
-    const cleanup = mockGeminiDebrief({
+    // Mock OpenAI to return a debrief praising diagnostic observation
+    const cleanup = mockOpenAIDebrief({
       good_judgment_moments: [
         {
           action: "Checked logs before acting",
@@ -588,8 +565,8 @@ describe("S0.4 restart-first path", () => {
     // Fix
     await takeAction(app, start.session.id, "rollback-deployment");
 
-    // Mock Gemini to return coaching about observe-first
-    const cleanup = mockGeminiDebrief({
+    // Mock OpenAI to return coaching about observe-first
+    const cleanup = mockOpenAIDebrief({
       missed_signals: [
         {
           signal: "Deployment correlation visible in dashboard",
@@ -825,7 +802,7 @@ describe("S0.4 debrief content", () => {
     expect(prompt).toContain("check-logs");
   });
 
-  it("good path debrief has valid structure with Gemini mock", async () => {
+  it("good path debrief has valid structure with OpenAI mock", async () => {
     const app = buildApp();
     const start = await startSession(app);
 
@@ -833,7 +810,7 @@ describe("S0.4 debrief content", () => {
     await takeAction(app, start.session.id, "check-deployments");
     await takeAction(app, start.session.id, "rollback-deployment");
 
-    const cleanup = mockGeminiDebrief({
+    const cleanup = mockOpenAIDebrief({
       good_judgment_moments: [
         {
           action: "Checked logs first",
@@ -876,7 +853,7 @@ describe("S0.4 debrief content", () => {
     }
   });
 
-  it("restart-first path debrief has coaching content with Gemini mock", async () => {
+  it("restart-first path debrief has coaching content with OpenAI mock", async () => {
     const app = buildApp();
     const start = await startSession(app);
 
@@ -886,7 +863,7 @@ describe("S0.4 debrief content", () => {
     await takeAction(app, start.session.id, "check-deployments");
     await takeAction(app, start.session.id, "rollback-deployment");
 
-    const cleanup = mockGeminiDebrief({
+    const cleanup = mockOpenAIDebrief({
       good_judgment_moments: [],
       missed_signals: [
         {
@@ -931,7 +908,7 @@ describe("S0.4 debrief content", () => {
     }
   });
 
-  it("debrief without Gemini returns minimal fallback", async () => {
+  it("debrief without OpenAI returns minimal fallback", async () => {
     const app = buildApp();
     const start = await startSession(app);
 
@@ -939,7 +916,7 @@ describe("S0.4 debrief content", () => {
     await takeAction(app, start.session.id, "check-deployments");
     await takeAction(app, start.session.id, "rollback-deployment");
 
-    // No Gemini mock - will fail and return fallback
+    // No OpenAI mock - will fail and return fallback
     const debrief = await requestDebrief(app, start.session.id);
 
     expect(debrief.debrief).toBeDefined();

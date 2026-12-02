@@ -7,6 +7,8 @@ export interface Env {
   JWT_SECRET: string;
   WEB_APP_URL: string; // Frontend origin for redirects (e.g. http://localhost:3000)
   EVALUATOR_URL?: string; // Local dev: direct HTTP fallback (e.g. http://localhost:8788)
+  OPENAI_API_KEY: string;
+  OPENAI_MODEL?: string;
   GEMINI_API_KEY: string;
   GEMINI_MODEL?: string;
   ADMIN_API_KEY: string;

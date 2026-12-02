@@ -18,7 +18,6 @@ import { describe, it, expect, afterEach, beforeEach } from "bun:test";
 import { Hono } from "hono";
 import { Database } from "bun:sqlite";
 import type { Env } from "../../env";
-import type { GeminiFunctionCallResponse } from "../../lib/gemini";
 import { ENROLLMENT_TABLES_SQL, seedCurriculumVersions, seedPrompts } from "./test-schema";
 
 /* ---- D1Database shim using bun:sqlite ---- */
@@ -78,28 +77,13 @@ function createD1Shim(sqliteDb: InstanceType<typeof Database>): D1Database {
   } as unknown as D1Database;
 }
 
-/* ---- Gemini mock ---- */
+/* ---- OpenAI mock ---- */
 
-const SOCRATIC_PROBE_RESPONSE: GeminiFunctionCallResponse = {
-  candidates: [
-    {
-      content: {
-        parts: [
-          {
-            functionCall: {
-              name: "socratic_probe",
-              args: {
+const SOCRATIC_PROBE_RESPONSE = { output: [{ type: "function_call", name: "socratic_probe", arguments: JSON.stringify({
                 response: "What do you think about that?",
                 topic: "testing",
                 confidence_assessment: "medium",
-              },
-            },
-          },
-        ],
-      },
-    },
-  ],
-};
+              }) }] };
 
 /* ---- Constants ---- */
 
@@ -189,7 +173,7 @@ describe("progress tracking e2e repro", () => {
   it("POST /api/socratic creates a curriculum_progress row with in_progress status", async () => {
     originalFetch = globalThis.fetch;
 
-    // Mock Gemini API to return a socratic_probe response
+    // Mock OpenAI API to return a socratic_probe response
     globalThis.fetch = (() =>
       Promise.resolve(
         new Response(JSON.stringify(SOCRATIC_PROBE_RESPONSE), {
@@ -204,7 +188,7 @@ describe("progress tracking e2e repro", () => {
     app.use("*", async (c, next) => {
       (c.env as Env) = {
         DB: db as unknown as Env["DB"],
-        GEMINI_API_KEY: "test-key",
+        OPENAI_API_KEY: "test-key",
         GEMINI_MODEL: "gemini-flash-latest",
       } as Env;
       c.set("learnerId" as never, TEST_LEARNER_ID as never);
@@ -261,7 +245,7 @@ describe("progress tracking e2e repro", () => {
     app.use("*", async (c, next) => {
       (c.env as Env) = {
         DB: db as unknown as Env["DB"],
-        GEMINI_API_KEY: "test-key",
+        OPENAI_API_KEY: "test-key",
         GEMINI_MODEL: "gemini-flash-latest",
       } as Env;
       c.set("learnerId" as never, TEST_LEARNER_ID as never);
@@ -318,7 +302,7 @@ describe("progress tracking e2e repro", () => {
     app.all("*", async (c, next) => {
       (c.env as Env) = {
         DB: db as unknown as Env["DB"],
-        GEMINI_API_KEY: "test-key",
+        OPENAI_API_KEY: "test-key",
         GEMINI_MODEL: "gemini-flash-latest",
       } as Env;
       c.set("learnerId" as never, TEST_LEARNER_ID as never);

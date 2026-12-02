@@ -1,3 +1,4 @@
+import { DEFAULT_TUTOR_MODEL, requestTutor } from "../lib/openai";
 import { Hono } from "hono";
 import type { Env } from "../env";
 import type {
@@ -8,7 +9,6 @@ import type {
 } from "@softwarepilots/shared";
 import {
   buildGeminiContents,
-  GEMINI_API_URL,
 } from "../lib/gemini";
 import { updateSectionProgress, buildProgressContext } from "./curriculum-progress";
 import { getOrCreateEnrollment } from "../lib/enrollment-store";
@@ -19,8 +19,6 @@ import type { GeminiFunctionCallResponse } from "../lib/gemini";
 
 /* ---- Constants ---- */
 
-const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
-const SOCRATIC_TEMPERATURE = 0.4;
 const SOCRATIC_TOOL_COUNT = 7;
 const MAX_RESPONSE_SENTENCES = 3;
 const RETRY_DELAY_MS = 1000;
@@ -31,6 +29,7 @@ const MAX_RETRIES = 1;
 export interface SocraticChatRequest {
   profile: LearnerProfile;
   section_id: string;
+  mode?: "review";
   message: string;
   context: {
     conversation: Array<{ role: "user" | "tutor"; content: string }>;
@@ -806,7 +805,7 @@ export function parseSocraticResponse(
   const parts = data.candidates?.[0]?.content?.parts;
 
   if (!parts || parts.length === 0) {
-    throw new Error("No parts in Gemini response");
+    throw new Error("No parts in OpenAI response");
   }
 
   const functionCalls = parts
@@ -818,7 +817,7 @@ export function parseSocraticResponse(
     if (textPart?.text) {
       return { reply: textPart.text, tool_type: "fallback" };
     }
-    throw new Error("No function call in Gemini response");
+    throw new Error("No function call in OpenAI response");
   }
 
   const replySegments: string[] = [];
@@ -933,33 +932,17 @@ socraticChat.post("/", async (c) => {
   }
   const tools = buildSocraticTools(section, meta);
 
-  // Build Gemini contents from conversation history
+  // Build OpenAI contents from conversation history
   const contents = buildGeminiContents(conversation, body.message);
 
-  // Call Gemini with retry
+  // Call OpenAI with retry
   try {
-    const model = c.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+    const model = c.env.OPENAI_MODEL || DEFAULT_TUTOR_MODEL;
     let data: GeminiFunctionCallResponse | undefined;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
-        const url = `${GEMINI_API_URL}/${model}:generateContent?key=${c.env.GEMINI_API_KEY}`;
-        const response = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            tools,
-            generationConfig: { temperature: SOCRATIC_TEMPERATURE },
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Gemini ${response.status}`);
-        }
-
-        data = (await response.json()) as GeminiFunctionCallResponse;
+        data = await requestTutor(c.env.OPENAI_API_KEY, model, { system: systemPrompt, contents, tools });
         break;
       } catch (err) {
         if (attempt < MAX_RETRIES) {
@@ -974,7 +957,7 @@ socraticChat.post("/", async (c) => {
 
     // Update progress synchronously so we can include claim_progress in the response.
     // Skip progress update for the opening probe (empty conversation = no learner input yet).
-    const hasLearnerInput = conversation.length > 0;
+    const hasLearnerInput = conversation.length > 0 || body.message !== "I'm ready to begin.";
     if (learnerId && hasLearnerInput) {
       try {
         const progressUpdate = await updateSectionProgress(c.env.DB, learnerId, body.profile, body.section_id, result);
@@ -992,9 +975,9 @@ socraticChat.post("/", async (c) => {
         { role: "user" as const, content: body.message },
         { role: "tutor" as const, content: result.reply },
       ];
-      const model = c.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+      const model = c.env.OPENAI_MODEL || DEFAULT_TUTOR_MODEL;
       const summarizationPrompt = await getPrompt(c.env.DB, "summarization.instructions");
-      const compressionPromise = compressConversation(c.env.GEMINI_API_KEY, model, allMessages, section.title, summarizationPrompt.content)
+      const compressionPromise = compressConversation(c.env.OPENAI_API_KEY, model, allMessages, section.title, summarizationPrompt.content)
         .then(async (summary) => {
           if (!summary) return;
           // Find the active conversation to persist summary

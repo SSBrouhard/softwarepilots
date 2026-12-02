@@ -1,7 +1,5 @@
+import { DEFAULT_TUTOR_MODEL, requestTutor } from "../lib/openai";
 import type { Env } from "../env";
-import {
-  GEMINI_API_URL,
-} from "../lib/gemini";
 import type { GeminiFunctionCallResponse } from "../lib/gemini";
 import { getPrompt, resolveTemplate } from "../lib/prompts";
 import type {
@@ -16,9 +14,6 @@ import type {
 
 /* ---- Constants ---- */
 
-const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
-const TUTOR_TEMPERATURE = 0.3;
-const DEBRIEF_TEMPERATURE = 0.3;
 const TUTOR_TOOL_COUNT = 5;
 const MAX_RETRIES = 1;
 const RETRY_DELAY_MS = 1000;
@@ -250,7 +245,7 @@ export function buildSimulationTutorPrompt(
   return resolved;
 }
 
-/* ---- Gemini caller and response parser ---- */
+/* ---- OpenAI caller and response parser ---- */
 
 const VISIBLE_TOOLS = new Set([
   "gentle_nudge",
@@ -301,12 +296,12 @@ export async function evaluateAction(
   currentPhase: SimulationPhase,
   thresholds: InterventionThresholds
 ): Promise<TutorObservation> {
-  const model = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const model = env.OPENAI_MODEL || DEFAULT_TUTOR_MODEL;
   const tutorPrompt = await getPrompt(env.DB, "simulation.tutor");
   const systemPrompt = buildSimulationTutorPrompt(scenario, actionLog, currentPhase, tutorPrompt.content);
   const tools = buildSimulationTutorTools();
 
-  // Build a single user message summarising the latest action for Gemini to evaluate
+  // Build a single user message summarising the latest action for OpenAI to evaluate
   const latestAction = actionLog.length > 0
     ? actionLog[actionLog.length - 1]
     : null;
@@ -324,26 +319,7 @@ export async function evaluateAction(
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
-        const url = `${GEMINI_API_URL}/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
-        const response = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            tools,
-            toolConfig: {
-              functionCallingConfig: { mode: "ANY" },
-            },
-            generationConfig: { temperature: TUTOR_TEMPERATURE },
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Gemini ${response.status}`);
-        }
-
-        data = (await response.json()) as GeminiFunctionCallResponse;
+        data = await requestTutor(env.OPENAI_API_KEY, model, { system: systemPrompt, contents, tools, requireTool: true });
         break;
       } catch (err) {
         if (attempt < MAX_RETRIES) {
@@ -357,7 +333,7 @@ export async function evaluateAction(
     // Parse response - extract exactly one tool call
     const parts = data?.candidates?.[0]?.content?.parts;
     if (!parts || parts.length === 0) {
-      throw new Error("No parts in Gemini response");
+      throw new Error("No parts in OpenAI response");
     }
 
     const functionCalls = parts
@@ -365,7 +341,7 @@ export async function evaluateAction(
       .map((p) => p.functionCall!);
 
     if (functionCalls.length === 0) {
-      throw new Error("No function call in Gemini response");
+      throw new Error("No function call in OpenAI response");
     }
 
     // Use only the first function call (we instructed "exactly one")
@@ -536,7 +512,7 @@ function buildMinimalDebrief(
   };
 }
 
-/* ---- Gemini debrief generation ---- */
+/* ---- OpenAI debrief generation ---- */
 
 export async function generateDebrief(
   env: Env,
@@ -545,7 +521,7 @@ export async function generateDebrief(
   scenario: SimulationScenario,
   priorSessions?: PriorSessionSummary[],
 ): Promise<SimulationDebrief> {
-  const model = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const model = env.OPENAI_MODEL || DEFAULT_TUTOR_MODEL;
   const debriefPromptRow = await getPrompt(env.DB, "simulation.debrief");
   const systemPrompt = buildDebriefPrompt(scenario, events, debriefPromptRow.content, priorSessions);
 
@@ -560,34 +536,12 @@ export async function generateDebrief(
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
-        const url = `${GEMINI_API_URL}/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
-        const response = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            generationConfig: {
-              temperature: DEBRIEF_TEMPERATURE,
-              responseMimeType: "application/json",
-            },
-          }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Gemini ${response.status}`);
-        }
-
-        const data = (await response.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
-        };
+        const data = await requestTutor(env.OPENAI_API_KEY, model, { system: systemPrompt, contents, json: true });
 
         responseText = data.candidates?.[0]?.content?.parts?.[0]?.text;
         if (responseText) break;
 
-        throw new Error("No text in Gemini response");
+        throw new Error("No text in OpenAI response");
       } catch (err) {
         if (attempt < MAX_RETRIES) {
           await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));

@@ -1,3 +1,4 @@
+import { DEFAULT_TUTOR_MODEL, requestTutor } from "../lib/openai";
 import { Hono } from "hono";
 import type { Env } from "../env";
 import { getExerciseMeta, getExerciseContent } from "@softwarepilots/shared";
@@ -14,8 +15,6 @@ export { buildGeminiContents, callGeminiWithTools, parseGeminiToolResponse };
 
 /* ---- Constants ---- */
 
-const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
-const TUTOR_TEMPERATURE = 0.4;
 
 /* ---- Step-type to input expectation mapping ---- */
 
@@ -232,13 +231,13 @@ chat.post("/", async (c) => {
   // Build system prompt with rich context
   const systemPrompt = buildTutorSystemPrompt(meta, steps, body.context, resolvedPersona, resolvedRole, resolvedToolInstruction, contextScope);
 
-  // Build conversation history for Gemini multi-turn
+  // Build conversation history for OpenAI multi-turn
   const contents = buildGeminiContents(body.context.conversation, body.message);
 
-  // Call Gemini with forced function calling
+  // Call OpenAI with forced function calling
   try {
-    const model = c.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
-    const result = await callGeminiWithTools(c.env.GEMINI_API_KEY, model, systemPrompt, contents, tools, TUTOR_TEMPERATURE);
+    const model = c.env.OPENAI_MODEL || DEFAULT_TUTOR_MODEL;
+    const result = parseGeminiToolResponse(await requestTutor(c.env.OPENAI_API_KEY, model, { system: systemPrompt, contents, tools, requireTool: true }));
 
     return c.json(result);
   } catch {

@@ -148,33 +148,17 @@ function createD1Shim(sqliteDb: InstanceType<typeof Database>): D1Database {
   } as unknown as D1Database;
 }
 
-/* ---- Gemini mock helpers ---- */
+/* ---- OpenAI mock helpers ---- */
 
-function makeMockGeminiAgentResponse(text: string) {
-  return {
-    candidates: [
-      {
-        content: {
-          parts: [{ text }],
-        },
-      },
-    ],
-  };
+function makeMockOpenAIAgentResponse(text: string) {
+  return { output: [{ type: "message", content: [{ type: "output_text", text: text }] }] };
 }
 
-function makeMockGeminiTutorResponse(
+function makeMockOpenAITutorResponse(
   toolName: string,
   args: Record<string, string>,
 ) {
-  return {
-    candidates: [
-      {
-        content: {
-          parts: [{ functionCall: { name: toolName, args } }],
-        },
-      },
-    ],
-  };
+  return { output: [{ type: "function_call", name: toolName, arguments: JSON.stringify(args) }] };
 }
 
 /* ---- Test setup ---- */
@@ -206,7 +190,7 @@ function jsonReq(path: string, body: unknown) {
 }
 
 function env(overrides: Record<string, unknown> = {}) {
-  return { DB: d1, GEMINI_API_KEY: "fake-key", ...overrides } as Record<
+  return { DB: d1, OPENAI_API_KEY: "fake-key", ...overrides } as Record<
     string,
     unknown
   >;
@@ -534,7 +518,7 @@ describe("S10.1 agent behavior", () => {
       capturedBody = init?.body as string;
       return new Response(
         JSON.stringify(
-          makeMockGeminiAgentResponse(
+          makeMockOpenAIAgentResponse(
             "This is a classic database bottleneck pattern.",
           ),
         ),
@@ -556,10 +540,10 @@ describe("S10.1 agent behavior", () => {
       const body = (await res.json()) as { response: string };
       expect(body.response).toContain("database bottleneck");
 
-      // Verify the system prompt sent to Gemini includes the scenario's agent prompt
+      // Verify the system prompt sent to OpenAI includes the scenario's agent prompt
       expect(capturedBody).toBeDefined();
       const parsed = JSON.parse(capturedBody!);
-      const systemText = parsed.systemInstruction?.parts?.[0]?.text;
+      const systemText = parsed.input?.[0]?.content;
       expect(systemText).toContain("senior AI diagnostic engineer");
       expect(systemText).toContain("database performance issue");
       expect(systemText).toContain("CONFIDENT and AUTHORITATIVE");
@@ -863,14 +847,14 @@ describe("S10.1 session start", () => {
 /* ---- Debrief ---- */
 
 describe("S10.1 debrief", () => {
-  it("generates debrief after completing session (fallback without Gemini)", async () => {
+  it("generates debrief after completing session (fallback without OpenAI)", async () => {
     const { sessionId, app } = await startSession();
 
     // Take some actions
     await takeAction(app, sessionId, "check-payment");
     await takeAction(app, sessionId, "apply-circuit-breaker");
 
-    // Request debrief (Gemini unavailable - falls back to minimal debrief)
+    // Request debrief (OpenAI unavailable - falls back to minimal debrief)
     const res = await app.request(
       "/debrief",
       jsonReq("/debrief", { session_id: sessionId }),

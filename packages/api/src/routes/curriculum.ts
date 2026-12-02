@@ -1,3 +1,4 @@
+import { DEFAULT_TUTOR_MODEL } from "../lib/openai";
 import { Hono } from "hono";
 import type { Env } from "../env";
 import { getCurriculumProfiles } from "@softwarepilots/shared";
@@ -337,8 +338,8 @@ curriculum.get("/:profile/progress/summary", async (c) => {
       try {
         const narrativeInstructions = await getPrompt(c.env.DB, "narrative.instructions");
         const prompt = buildNarrativePrompt(sectionProgressData, stats, dueConcepts.length, narrativeInstructions.content);
-        const model = c.env.GEMINI_MODEL ?? "gemini-flash-latest";
-        overallNarrative = await generateNarrative(c.env.GEMINI_API_KEY, model, prompt);
+        const model = c.env.OPENAI_MODEL ?? DEFAULT_TUTOR_MODEL;
+        overallNarrative = await generateNarrative(c.env.OPENAI_API_KEY, model, prompt);
         narrativeCache.set(cacheKey, { narrative: overallNarrative, timestamp: now });
       } catch {
         // LLM failure is non-fatal
@@ -578,7 +579,7 @@ curriculum.delete("/:profile/:sectionId/conversation", async (c) => {
     const messages = JSON.parse(conv.messages_json) as Array<{ role: "user" | "tutor"; content: string }>;
     getPrompt(c.env.DB, "summarization.instructions")
       .then((summarizationPrompt) =>
-        compressConversation(c.env.GEMINI_API_KEY, c.env.GEMINI_MODEL || "gemini-flash-latest", messages, sectionTitle, summarizationPrompt.content)
+        compressConversation(c.env.OPENAI_API_KEY, c.env.OPENAI_MODEL || DEFAULT_TUTOR_MODEL, messages, sectionTitle, summarizationPrompt.content)
       )
       .then((summary) => {
         if (summary) {

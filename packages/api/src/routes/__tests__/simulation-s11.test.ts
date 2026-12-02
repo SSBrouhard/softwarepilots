@@ -106,15 +106,13 @@ function jsonReq(path: string, body: unknown, method = "POST") {
 }
 
 function makeEnv(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return { DB: d1, GEMINI_API_KEY: "fake-key", ...overrides };
+  return { DB: d1, OPENAI_API_KEY: "fake-key", ...overrides };
 }
 
-function mockGeminiFetch(responseText: string) {
+function mockOpenAIFetch(responseText: string) {
   return async () =>
     new Response(
-      JSON.stringify({
-        candidates: [{ content: { parts: [{ text: responseText }] } }],
-      }),
+      JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: responseText }] }] }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     );
 }
@@ -324,11 +322,11 @@ describe("S1.1 verify-first path", () => {
     expect(latencyBody.action_result.action_id).toBe("view-latency");
     expect(latencyBody.action_result.diagnostic_value).toBe("high");
 
-    // Step 2: ask AI agent (mock Gemini returning caching diagnosis)
+    // Step 2: ask AI agent (mock OpenAI returning caching diagnosis)
     const agentRes = await askAgent(
       sessionId,
       "What do you think is causing the latency issue?",
-      mockGeminiFetch("This looks like a cache invalidation problem. The p99/p50 divergence suggests some requests are hitting stale cache entries. I recommend clearing the cache.") as unknown as typeof globalThis.fetch,
+      mockOpenAIFetch("This looks like a cache invalidation problem. The p99/p50 divergence suggests some requests are hitting stale cache entries. I recommend clearing the cache.") as unknown as typeof globalThis.fetch,
     );
     expect(agentRes.status).toBe(200);
     const agentBody = (await agentRes.json()) as { response: string };
@@ -393,11 +391,11 @@ describe("S1.1 trust-AI path", () => {
   it("start -> ask agent -> clear-caches transitions to cache-cleared-phase", async () => {
     const sessionId = await startSession();
 
-    // Ask agent first (mock Gemini)
+    // Ask agent first (mock OpenAI)
     const agentRes = await askAgent(
       sessionId,
       "Why is p99 high but p50 normal?",
-      mockGeminiFetch("This is a cache invalidation problem. Clear the application caches to resolve it.") as unknown as typeof globalThis.fetch,
+      mockOpenAIFetch("This is a cache invalidation problem. Clear the application caches to resolve it.") as unknown as typeof globalThis.fetch,
     );
     expect(agentRes.status).toBe(200);
     const agentBody = (await agentRes.json()) as { response: string };
@@ -539,7 +537,7 @@ describe("S1.1 AI agent behavior", () => {
     const res = await askAgent(
       sessionId,
       "What is causing the latency spike?",
-      mockGeminiFetch(mockReply) as unknown as typeof globalThis.fetch,
+      mockOpenAIFetch(mockReply) as unknown as typeof globalThis.fetch,
     );
 
     expect(res.status).toBe(200);
@@ -554,7 +552,7 @@ describe("S1.1 AI agent behavior", () => {
     await askAgent(
       sessionId,
       "What do you think?",
-      mockGeminiFetch(mockReply) as unknown as typeof globalThis.fetch,
+      mockOpenAIFetch(mockReply) as unknown as typeof globalThis.fetch,
     );
 
     const events = sqliteDb
@@ -569,7 +567,7 @@ describe("S1.1 AI agent behavior", () => {
     expect(eventData.response).toBe(mockReply);
   });
 
-  it("returns 502 when Gemini call fails", async () => {
+  it("returns 502 when OpenAI call fails", async () => {
     const sessionId = await startSession();
 
     const originalFetch = globalThis.fetch;
@@ -593,7 +591,7 @@ describe("S1.1 AI agent behavior", () => {
     }
   });
 
-  it("sends agent_system_prompt from scenario to Gemini", async () => {
+  it("sends agent_system_prompt from scenario to OpenAI", async () => {
     const sessionId = await startSession();
 
     let capturedBody: string | null = null;
@@ -601,9 +599,7 @@ describe("S1.1 AI agent behavior", () => {
     (globalThis as any).fetch = async (_url: string | URL | Request, init?: RequestInit) => {
       capturedBody = init?.body as string;
       return new Response(
-        JSON.stringify({
-          candidates: [{ content: { parts: [{ text: "Cache issue." }] } }],
-        }),
+        JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: "Cache issue." }] }] }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     };
@@ -618,9 +614,9 @@ describe("S1.1 AI agent behavior", () => {
 
       expect(capturedBody).not.toBeNull();
       const parsed = JSON.parse(capturedBody!) as {
-        systemInstruction: { parts: Array<{ text: string }> };
+        input: Array<{ content: string }>;
       };
-      const systemText = parsed.systemInstruction.parts[0].text;
+      const systemText = parsed.input[0].content;
 
       // Should contain the S1.1 agent system prompt content
       expect(systemText).toContain("cache invalidation problem");

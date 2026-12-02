@@ -1,0 +1,9 @@
+{
+  "id": "/",
+  "name": "Software Pilots",
+  "short_name": "Software Pilots",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "icons": [{ "src": "/logo-blue-circle.png", "sizes": "1088x1088", "type": "image/png" }]
+}

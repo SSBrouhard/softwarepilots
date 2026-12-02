@@ -64,21 +64,13 @@ describe("compressConversation", () => {
     globalThis.fetch = originalFetch;
   });
 
-  it("produces summary from mocked Gemini response", async () => {
+  it("produces summary from mocked OpenAI response", async () => {
     const mockSummary = "The learner explored concurrency concepts and showed solid understanding of thread safety.";
 
     (globalThis as any).fetch = mock(() =>
       Promise.resolve(
         new Response(
-          JSON.stringify({
-            candidates: [
-              {
-                content: {
-                  parts: [{ text: mockSummary }],
-                },
-              },
-            ],
-          }),
+          JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: mockSummary }] }] }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         )
       )
@@ -142,13 +134,11 @@ describe("compressConversation", () => {
     expect(result).toBeNull();
   });
 
-  it("returns null when Gemini returns empty text", async () => {
+  it("returns null when OpenAI returns empty text", async () => {
     (globalThis as any).fetch = mock(() =>
       Promise.resolve(
         new Response(
-          JSON.stringify({
-            candidates: [{ content: { parts: [{ text: "" }] } }],
-          }),
+          JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: "" }] }] }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         )
       )

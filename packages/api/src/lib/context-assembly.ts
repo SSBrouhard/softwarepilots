@@ -1,3 +1,4 @@
+import { requestTutor } from "./openai";
 /**
  * Context assembly for the Socratic tutor system prompt.
  *
@@ -9,7 +10,6 @@ import {
   getCurriculumSections,
   getSection,
 } from "@softwarepilots/shared";
-import { GEMINI_API_URL } from "./gemini";
 
 /* ---- Constants ---- */
 
@@ -119,10 +119,9 @@ export function buildCurriculumContext(
 
 /* ---- Conversation compression ---- */
 
-const SUMMARIZATION_TEMPERATURE = 0.3;
 
 /**
- * Compresses a conversation into a summary using Gemini text generation.
+ * Compresses a conversation into a summary using OpenAI text generation.
  * Returns null on failure (non-critical operation).
  */
 export async function compressConversation(
@@ -141,23 +140,7 @@ export async function compressConversation(
   const prompt = `${summarizationPrompt}\n\nSection: "${sectionTitle}"\n\nConversation:\n${conversationText}`;
 
   try {
-    const url = `${GEMINI_API_URL}/${model}:generateContent?key=${apiKey}`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: SUMMARIZATION_TEMPERATURE },
-      }),
-    });
-
-    if (!response.ok) return null;
-
-    const data = (await response.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
+    const data = await requestTutor(apiKey, model, { contents: [{ role: "user", parts: [{ text: prompt }] }] });
 
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
     return text?.trim() || null;

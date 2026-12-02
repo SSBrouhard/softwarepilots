@@ -1,3 +1,4 @@
+import { DEFAULT_TUTOR_MODEL, requestTutor } from "../lib/openai";
 import { Hono } from "hono";
 import type { Env } from "../env";
 import type {
@@ -9,15 +10,12 @@ import type {
   SimulationDebrief,
 } from "@softwarepilots/shared";
 import { listScenarios } from "@softwarepilots/shared";
-import { GEMINI_API_URL } from "../lib/gemini";
 import { generateDebrief } from "./simulation-tutor";
 import { getPrompt, resolveTemplate } from "../lib/prompts";
 import type { PriorSessionSummary } from "./simulation-tutor";
 
 /* ---- Constants ---- */
 
-const DEFAULT_GEMINI_MODEL = "gemini-flash-latest";
-const AGENT_TEMPERATURE = 0.6;
 const AGENT_MAX_TOKENS = 512;
 
 /* ---- Scenario registry ---- */
@@ -485,30 +483,10 @@ simulation.post("/ask-agent", async (c) => {
     });
   }
 
-  // Call Gemini
+  // Call OpenAI
   try {
-    const model = c.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
-    const url = `${GEMINI_API_URL}/${model}:generateContent?key=${c.env.GEMINI_API_KEY}`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: "user", parts: [{ text: body.message }] }],
-        generationConfig: {
-          temperature: AGENT_TEMPERATURE,
-          maxOutputTokens: AGENT_MAX_TOKENS,
-        },
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Gemini ${response.status}`);
-    }
-
-    const data = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
+    const model = c.env.OPENAI_MODEL || DEFAULT_TUTOR_MODEL;
+    const data = await requestTutor(c.env.OPENAI_API_KEY, model, { system: systemPrompt, contents: [{ role: "user", parts: [{ text: body.message }] }], maxTokens: AGENT_MAX_TOKENS });
 
     const agentReply =
       data.candidates?.[0]?.content?.parts?.[0]?.text ?? "I'm not sure how to help with that.";
@@ -594,7 +572,7 @@ simulation.post("/debrief", async (c) => {
       debrief: JSON.parse(row.debrief_json) as SimulationDebrief,
     }));
 
-  // Generate debrief via Gemini (falls back to minimal debrief on failure)
+  // Generate debrief via OpenAI (falls back to minimal debrief on failure)
   const debrief = await generateDebrief(
     c.env,
     session,
