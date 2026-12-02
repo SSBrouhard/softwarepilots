@@ -1,10 +1,9 @@
 # Software Pilots
 
-This repo contains three projects:
+This repo contains two projects:
 
 1. **Marketing manifesto** (`src/`) - The static site at [softwarepilotry.com](https://softwarepilotry.com) explaining why software pilotry matters
-2. **Tutor platform** (`packages/`) - The Socratic learning app at [app.softwarepilotry.com](https://app.softwarepilotry.com) with three active tracks (Level 1, 10, 20)
-3. **Dormant tutor** - Level 0 track (complete beginner) exists in the codebase but is hidden from the UI, not ready for release
+2. **Tutor platform** (`packages/`) - The Socratic learning app at [app.softwarepilotry.com](https://app.softwarepilotry.com) with four active tracks in this fork (Levels 0, 1, 10, and 20)
 
 Built on Cloudflare Workers, D1, Pages, and Gemini.
 
@@ -60,7 +59,7 @@ packages/
 
 | Track | Audience | Status |
 |-------|----------|--------|
-| Level 0 | Complete beginners, no programming experience | Dormant (hidden from UI) |
+| Level 0 | Complete beginners, no programming experience | Active |
 | Level 1 | New graduates with CS foundations but limited production experience | Active |
 | Level 10 | Veterans with deep production experience transitioning to AI oversight | Active |
 | Level 20 | Senior leaders responsible for organisational AI adoption | Active |
