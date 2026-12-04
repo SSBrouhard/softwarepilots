@@ -146,6 +146,7 @@ function ProfileMenu({ initial, displayName, selectedProfile, isMobile }: { init
               />
             </div>
           )}
+          <a href="/api/transcript" className="flex w-full items-center px-3 py-2 text-sm">Learning transcript</a>
           <Link
             to="/admin"
             onClick={() => setOpen(false)}
