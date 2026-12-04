@@ -729,28 +729,33 @@ function extractMetadata(
     result.dimension = fc.args.dimension;
 }
 
+// Tool schemas use native arrays; older replies also encoded lists as strings.
+function parseToolList(value: unknown): string[] | undefined {
+  if (typeof value === "string") {
+    if (!value.trim()) return undefined;
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return (value as string).split(",").map(item => item.trim()).filter(Boolean);
+    }
+  }
+  return Array.isArray(value) && value.every(item => typeof item === "string")
+    ? value : undefined;
+}
+
 function extractTrackConcepts(
   fc: { name: string; args: Record<string, string> },
   result: SocraticChatResponse
 ): void {
   if (fc.name !== "track_concepts") return;
-  const parseJsonArray = (val: string | undefined): string[] | undefined => {
-    if (!val) return undefined;
-    try {
-      const parsed = JSON.parse(val);
-      return Array.isArray(parsed) ? parsed : undefined;
-    } catch {
-      return val.split(",").map((s) => s.trim());
-    }
-  };
   result.concepts_demonstrated =
-    parseJsonArray(fc.args.concepts_demonstrated) ?? result.concepts_demonstrated;
+    parseToolList(fc.args.concepts_demonstrated) ?? result.concepts_demonstrated;
   result.concept_levels =
-    parseJsonArray(fc.args.concept_levels) ?? result.concept_levels;
+    parseToolList(fc.args.concept_levels) ?? result.concept_levels;
   result.concepts_covered =
-    parseJsonArray(fc.args.concepts_covered) ?? result.concepts_covered;
+    parseToolList(fc.args.concepts_covered) ?? result.concepts_covered;
   result.concepts_missed =
-    parseJsonArray(fc.args.concepts_missed) ?? result.concepts_missed;
+    parseToolList(fc.args.concepts_missed) ?? result.concepts_missed;
   if (fc.args.struggle_reason)
     result.struggle_reason = fc.args.struggle_reason;
 }
@@ -760,23 +765,14 @@ export function extractClaimAssessment(
   result: SocraticChatResponse
 ): void {
   if (fc.name !== "claim_assessment") return;
-  const parseJsonArray = (val: string | undefined): string[] | undefined => {
-    if (!val) return undefined;
-    try {
-      const parsed = JSON.parse(val);
-      return Array.isArray(parsed) ? parsed : undefined;
-    } catch {
-      return val.split(",").map((s) => s.trim());
-    }
-  };
   result.claims_demonstrated =
-    parseJsonArray(fc.args.claims_demonstrated) ?? result.claims_demonstrated;
+    parseToolList(fc.args.claims_demonstrated) ?? result.claims_demonstrated;
   result.claim_levels =
-    parseJsonArray(fc.args.claim_levels) ?? result.claim_levels;
+    parseToolList(fc.args.claim_levels) ?? result.claim_levels;
   result.misconceptions_surfaced =
-    parseJsonArray(fc.args.misconceptions_surfaced) ?? result.misconceptions_surfaced;
+    parseToolList(fc.args.misconceptions_surfaced) ?? result.misconceptions_surfaced;
   result.misconceptions_resolved =
-    parseJsonArray(fc.args.misconceptions_resolved) ?? result.misconceptions_resolved;
+    parseToolList(fc.args.misconceptions_resolved) ?? result.misconceptions_resolved;
 }
 
 function extractSimulationReadiness(
@@ -784,17 +780,8 @@ function extractSimulationReadiness(
   result: SocraticChatResponse
 ): void {
   if (fc.name !== "simulation_readiness_check") return;
-  const parseJsonArray = (val: string | undefined): string[] | undefined => {
-    if (!val) return undefined;
-    try {
-      const parsed = JSON.parse(val);
-      return Array.isArray(parsed) ? parsed : undefined;
-    } catch {
-      return val.split(",").map((s) => s.trim());
-    }
-  };
   if (fc.args.readiness) result.readiness = fc.args.readiness;
-  result.gaps = parseJsonArray(fc.args.gaps) ?? result.gaps;
+  result.gaps = parseToolList(fc.args.gaps) ?? result.gaps;
   if (fc.args.recommendation && !result.recommendation)
     result.recommendation = fc.args.recommendation;
 }

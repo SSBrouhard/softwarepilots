@@ -1274,3 +1274,17 @@ describe("backward compatibility with non-enriched curricula", () => {
     expect(prompt).toContain(TEST_TUTOR_GUIDANCE);
   });
 });
+
+it("keeps the learner-facing reply when tracking tools return native arrays", () => {
+  const parts = [
+    { functionCall: { name: "evaluate_response", args: { assessment: "You verified the order." } } },
+    { functionCall: { name: "track_concepts", args: { concepts_demonstrated: ["verification"], concept_levels: ["solid"] } } },
+    { functionCall: { name: "claim_assessment", args: { claims_demonstrated: ["C1"], claim_levels: ["developing"] } } },
+    { functionCall: { name: "simulation_readiness_check", args: { gaps: ["monitoring","rollback"] } } },
+  ];
+  const parsed = parseSocraticResponse(JSON.parse(JSON.stringify({ candidates: [{content:{parts}}] })));
+  expect(parsed.reply).toBe("You verified the order.");
+  expect(parsed.concepts_demonstrated).toEqual(["verification"]);
+  expect(parsed.claims_demonstrated).toEqual(["C1"]);
+  expect(parsed.gaps).toEqual(["monitoring","rollback"]);
+});

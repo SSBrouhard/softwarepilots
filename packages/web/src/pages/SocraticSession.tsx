@@ -324,6 +324,42 @@ export function SocraticSession() {
 
   /* ---- Submit message ---- */
 
+  const sendTurn = async (updatedConversation: ConversationMessage[], messageContent: string) => {
+    try {
+      const response = await apiClient.post<SocraticResponse>("/api/socratic", {
+        profile,
+        section_id: sectionId,
+        message: messageContent,
+        context: {
+          conversation: updatedConversation.slice(0, -1).map(({ role, content, tool_type, concept }) => ({
+              role, content,
+              ...(tool_type && { tool_type }),
+              ...(concept && { concept }),
+            })),
+        },
+      });
+
+      const withReply = [...updatedConversation, { role: "tutor" as const, content: response.reply, tool_type: response.tool_type, concept: response.concept }];
+      setConversation(withReply);
+      saveConversation(withReply);
+      if (response.tool_type?.split("+").includes("session_complete") && response.section_completed !== false) {
+        setSessionComplete(response);
+      }
+      if (response.tool_type?.includes("session_pause")) {
+        setSessionPaused(response);
+      }
+      syncProgressFromResponse(response);
+    } catch {
+      setConversation((prev) => [
+        ...prev,
+        { role: "tutor", content: "Failed to reach the tutor. Please try again." },
+      ]);
+    } finally {
+      setSending(false);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  };
+
   const handleSubmit = async () => {
     const text = inputText.trim();
     if (!text || sending || !profile || !sectionId) return;
@@ -364,39 +400,7 @@ export function SocraticSession() {
     setQuotedMessage(null);
     setSending(true);
 
-    try {
-      const response = await apiClient.post<SocraticResponse>("/api/socratic", {
-        profile,
-        section_id: sectionId,
-        message: messageContent,
-        context: {
-          conversation: updatedConversation.map(({ role, content, tool_type, concept }) => ({
-              role, content,
-              ...(tool_type && { tool_type }),
-              ...(concept && { concept }),
-            })),
-        },
-      });
-
-      const withReply = [...updatedConversation, { role: "tutor" as const, content: response.reply, tool_type: response.tool_type, concept: response.concept }];
-      setConversation(withReply);
-      saveConversation(withReply);
-      if (response.tool_type === "session_complete") {
-        setSessionComplete(response);
-      }
-      if (response.tool_type?.includes("session_pause")) {
-        setSessionPaused(response);
-      }
-      syncProgressFromResponse(response);
-    } catch {
-      setConversation((prev) => [
-        ...prev,
-        { role: "tutor", content: "Failed to reach the tutor. Please try again." },
-      ]);
-    } finally {
-      setSending(false);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
+    await sendTurn(updatedConversation, messageContent);
   };
 
   const handleRetry = () => {
@@ -413,36 +417,7 @@ export function SocraticSession() {
     setConversation(trimmed);
     setSending(true);
 
-    apiClient
-      .post<SocraticResponse>("/api/socratic", {
-        profile,
-        section_id: sectionId,
-        message: lastUserMsg.content,
-        context: {
-          conversation: trimmed.map(({ role, content, tool_type, concept }) => ({
-              role, content,
-              ...(tool_type && { tool_type }),
-              ...(concept && { concept }),
-            })),
-        },
-      })
-      .then((response) => {
-        setConversation((prev) => {
-          const updated = [...prev, { role: "tutor" as const, content: response.reply, tool_type: response.tool_type, concept: response.concept }];
-          saveConversation(updated);
-          return updated;
-        });
-      })
-      .catch(() => {
-        setConversation((prev) => [
-          ...prev,
-          { role: "tutor", content: "Failed to reach the tutor. Please try again." },
-        ]);
-      })
-      .finally(() => {
-        setSending(false);
-        requestAnimationFrame(() => inputRef.current?.focus());
-      });
+    void sendTurn(trimmed, lastUserMsg.content);
   };
 
   /* ---- Start Over ---- */
