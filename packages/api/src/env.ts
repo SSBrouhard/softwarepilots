@@ -1,4 +1,6 @@
 export interface Env {
+  SOURCE_COMMIT?: string;
+  SOURCE_DIRTY?: boolean;
   DB: D1Database;
   EVALUATOR: Fetcher;
   ENVIRONMENT: string;

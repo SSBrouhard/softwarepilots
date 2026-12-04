@@ -1,3 +1,4 @@
+import { independentCheck } from "./routes/independent-check";
 import { transcript } from "./routes/transcript";
 import { Hono } from "hono";
 import type { Env } from "./env";
@@ -26,6 +27,7 @@ app.route("/api/auth", auth);
 // All other /api/* routes require authentication
 app.use("/api/*", sessionValidation);
 
+app.route("/api/independent-check", independentCheck);
 app.route("/api/transcript", transcript);
 app.route("/api/submissions", submissions);
 app.route("/api/chat", chat);

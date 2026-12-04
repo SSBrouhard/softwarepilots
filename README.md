@@ -278,3 +278,16 @@ The post-commit hook reminds you if a tag is missing.
 - [Manifesto](https://softwarepilotry.com)
 - [App](https://app.softwarepilotry.com)
 - [Discord](https://discord.gg/3VayBR5mFQ)
+
+### Verifiable transcripts and independent checks
+
+Open **Weekly independent check** on the dashboard or profile menu. A new exercise opens each Monday at 00:00 UTC. Learners submit their own answers once, attest to working without AI, and receive a deterministic score. The transcript distinguishes these unproctored checks from tutor assessments.
+
+**Learning transcript → Export verifiable HTML** downloads a self-contained record. Verify a downloaded file with Node:
+```sh
+node scripts/verify-transcript.mjs transcript.html
+node scripts/verify-transcript.mjs transcript.html <trusted-sha256>
+```
+Replace the last argument with a digest saved independently when the record was exported. The verifier hashes the complete UTF-8 file with the embedded 64-character digest field zero-filled. The embedded check detects edits; an independently retained digest also detects someone replacing both the file and its checksum. The timestamp comes from the exporting server. Printed PDFs display the checksum of the source HTML.
+
+New assessment evidence records the pinned curriculum version, its content digest, and its upstream Git base. When importing a new upstream curriculum revision, advance the single row in `curriculum_origin` in a migration before publishing the new versions. Earlier versions keep their original base. Historical assessments without captured provenance are identified as unknown. Wrangler stamps exports with the fork commit at build time.

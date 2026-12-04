@@ -260,6 +260,7 @@ export function Dashboard() {
   return (
     <div className="mx-auto max-w-5xl p-6">
       {/* Track header */}
+      <a className="mb-3 inline-block text-sm underline" href="/api/independent-check">Weekly independent check</a>
       <div className="mb-6">
         <div className="flex items-center gap-3">
           <h1

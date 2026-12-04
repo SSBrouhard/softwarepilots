@@ -1,8 +1,12 @@
 # Course API Worker - auth, submissions, progress
 name = "softwarepilots-api"
-main = "src/index.ts"
+main = ".wrangler/release-entry.ts"
 compatibility_date = "2026-03-09"
 compatibility_flags = ["nodejs_compat"]
+
+[build]
+command = "node ../../scripts/stamp-worker.mjs"
+
 
 [observability]
 enabled = true

@@ -146,6 +146,7 @@ function ProfileMenu({ initial, displayName, selectedProfile, isMobile }: { init
               />
             </div>
           )}
+          <a href="/api/independent-check" className="flex w-full items-center px-3 py-2 text-sm">Weekly independent check</a>
           <a href="/api/transcript" className="flex w-full items-center px-3 py-2 text-sm">Learning transcript</a>
           <Link
             to="/admin"
