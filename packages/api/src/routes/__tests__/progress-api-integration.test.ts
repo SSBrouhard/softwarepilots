@@ -355,6 +355,21 @@ describe("Progress API integration tests", () => {
       expect(hasUnderstandingEntry).toBe(true);
     });
 
+    it("offers the Systems Vocabulary rubric and rejects a premature tutor completion", async () => {
+      let offeredTools: string[] = [];
+      globalThis.fetch = (async (_url, init) => {
+        const payload = JSON.parse(String(init?.body));
+        offeredTools = payload.tools.map((tool: { name: string }) => tool.name);
+        return Response.json(SESSION_COMPLETE_RESPONSE);
+      }) as typeof fetch;
+      const res = await socraticPost({ profile: "level-0", section_id: "0.1" });
+      const result = await res.json() as {tool_type:string; section_completed:boolean; reply:string};
+      expect(offeredTools).toContain("claim_assessment");
+      expect(result.section_completed).toBe(false);
+      expect(result.tool_type).toBe("socratic_probe");
+      expect(result.reply).toContain("0 of 4");
+    });
+
     it("3. session_complete transitions to completed with completed_at set", async () => {
       // First create an in_progress row with enough claims to pass the 70% threshold.
       // Section 1.1 has core claims (claim-1 through claim-4); we need >= 70% demonstrated

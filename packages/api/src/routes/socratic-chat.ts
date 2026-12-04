@@ -10,7 +10,7 @@ import type {
 import {
   buildGeminiContents,
 } from "../lib/gemini";
-import { updateSectionProgress, buildProgressContext } from "./curriculum-progress";
+import { updateSectionProgress, buildProgressContext, resolveLearningMap, computeClaimProgress } from "./curriculum-progress";
 import { getOrCreateEnrollment } from "../lib/enrollment-store";
 import { loadCurriculumForEnrollment, extractMeta, findSection } from "../lib/curriculum-store";
 import { getPrompt, resolveTemplate } from "../lib/prompts";
@@ -533,6 +533,7 @@ export function buildSocraticSystemPrompt(
     lines.push(
       "",
       "== Section Learning Map ==",
+      "Assess evidence from the learner with claim_assessment using the exact claim IDs. Only session_complete can request completion. If evidence is missing, ask a concrete question about one missing claim.",
       "Core claims to cover (guide the learner through these):"
     );
     lm.core_claims.forEach((claim, i) => {
@@ -875,6 +876,10 @@ socraticChat.post("/", async (c) => {
     return c.json({ error: `Section "${body.section_id}" not found in profile "${body.profile}"` }, 400);
   }
 
+  // Versioned sections carry content. Resolve their assessment rubric separately,
+  // using the same enrollment and fallback as the progress writer.
+  section.learning_map = await resolveLearningMap(c.env.DB, body.profile, body.section_id, learnerId) ?? undefined;
+
   // Build system prompt and tools
   const conversation = body.context?.conversation ?? [];
   let progressContext = "";
@@ -952,6 +957,20 @@ socraticChat.post("/", async (c) => {
         result.section_completed = progressUpdate.section_completed;
       } catch (err) {
         console.error(`[progress] Update failed learner=${learnerId} section=${body.section_id} profile=${body.profile}:`, err instanceof Error ? err.message : err);
+      }
+    }
+
+    if (result.tool_type.split("+").includes("session_complete") && !result.section_completed) {
+      const saved = await c.env.DB.prepare(
+        "SELECT status, claims_json FROM curriculum_progress WHERE learner_id=? AND profile=? AND section_id=?"
+      ).bind(learnerId, body.profile, body.section_id).first<{ status: string; claims_json: string | null }>();
+      if (saved?.status !== "completed") {
+        const coverage = computeClaimProgress(saved?.claims_json ?? null, section.learning_map);
+        const missing = section.learning_map?.core_claims.find(claim => coverage.missing_claims.includes(claim.id));
+        return c.json({ ...result, section_completed: false, tool_type: "socratic_probe",
+          reply: missing
+            ? `You have demonstrated ${coverage.demonstrated} of ${coverage.total} core competencies. Let’s check the next one: ${missing.demonstration_criteria} What example would you use to show this?`
+            : "Your section completion hasn’t been recorded yet. Please retry this turn." });
       }
     }
 

@@ -223,6 +223,7 @@ describe("fire-and-forget error logging", () => {
     // Drop conversation tables so session_complete post-processing fails
     sqliteDb.exec("DROP TABLE IF EXISTS curriculum_conversations");
     sqliteDb.exec("DROP TABLE IF EXISTS conversation_summaries");
+    sqliteDb.exec("INSERT INTO curriculum_progress(learner_id,profile,section_id,status,understanding_json) VALUES ('test-learner-456','level-1','1.1','completed','[]')");
     const progressOkButConvFailsDB = makeDB();
 
     const { socraticChat } = await import("../socratic-chat");
